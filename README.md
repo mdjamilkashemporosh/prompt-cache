@@ -23,6 +23,7 @@ Explore how much of a prompt DeepSeek reuses when the question changes. Ask a qu
 ### Screenshots
 
 <img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/06b47d4f-3160-4687-a032-06a2ca69a8bb" />
+<img width="1301" height="815" alt="image" src="https://github.com/user-attachments/assets/cae8b4fb-8d9e-4576-a9a1-4500c0b93685" />
 <img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/33e976a9-32e3-484e-b02a-b631afa4e1aa" />
 <img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/93805257-41fb-4cc3-9146-ab07b2fcf864" />
 <img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/e8c49823-beda-4c6b-897a-8b41ba70a7ab" />
