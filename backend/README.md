@@ -1,25 +1,84 @@
-# Prompt caching API
+# Prompt Cache backend
 
-Use Node 22.13+ (built-in SQLite required) and run these commands from backend.
+The Express API builds prompts, sends them to DeepSeek through LangChain and validates token usage before estimating costs. SQLite tracks request limits and reservations. DeepSeek manages the prompt cache.
+
+[Project overview](../README.md) · [Frontend setup](../frontend/README.md) · [Security policy](../SECURITY.md)
+
+## Run locally
+
+Use Node.js 22.13+ for built-in SQLite support. From the repository root, install dependencies and generate a random app token.
 
 ```sh
+cd backend
 npm ci
 cp -n .env.example .env
 openssl rand -hex 32
 ```
 
-Save the generated value as APP_TOKEN in .env. Set DEEPSEEK_API_KEY separately.
-Run `npm run dev`. Enter only APP_TOKEN in the playground. The browser keeps it
-in memory until reload. Use HTTPS outside localhost.
+Edit `backend/.env` using the [environment template](.env.example).
 
-For curl, export APP_TOKEN in your terminal first. Both examples incur charges.
+| Variable | Value |
+| --- | --- |
+| `APP_TOKEN` | Paste the generated token here. The API requires at least 32 characters. |
+| `DEEPSEEK_API_KEY` | Server-only provider credential for live calls |
+| `PORT` | Express port, default `3000` |
+| `DAILY_CALL_LIMIT` | Maximum attempted calls per UTC day, default `200` |
+| `QUOTA_DB` | SQLite path, default `quotas.sqlite` in the working directory |
+
+Run `npm run dev` from `backend/` for automatic reloads or `npm start` to run without watching files. In the [frontend](../frontend/README.md), enter only `APP_TOKEN` under **Settings → App token**.
+
+## API examples
+
+All endpoints require a bearer token. Export `APP_TOKEN` in the shell running curl. The server reads its own environment file separately. Use HTTPS outside localhost.
+
+### Chat
+
+Each successful request makes one paid model call. Send a nonblank question of up to 2,000 characters.
 
 ```sh
-curl http://localhost:3000/api/chat -H "Authorization: Bearer $APP_TOKEN" \
-  -H 'Content-Type: application/json' -d '{"question":"How fast do orders ship in region 3?"}'
-curl http://localhost:3000/api/eval -H "Authorization: Bearer $APP_TOKEN" \
-  -H 'Content-Type: application/json' -d '{"rounds":1}'
+curl http://localhost:3000/api/chat \
+  -H "Authorization: Bearer $APP_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"How fast do orders ship in region 3?"}'
 ```
+
+The response contains `answer`, `usage.hit`, `usage.miss`, `usage.output` and `costUsd`. The API rejects missing or inconsistent usage data.
+
+### Start a benchmark
+
+This example makes up to **12 paid calls**. Set `rounds` to `4` for up to **48**. Save the printed ID if you want to cancel from another terminal.
+
+```sh
+RUN_ID=$(node -p 'crypto.randomUUID()')
+echo "$RUN_ID"
+curl http://localhost:3000/api/eval \
+  -H "Authorization: Bearer $APP_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"runId\":\"$RUN_ID\",\"rounds\":1,\"scenario\":\"standard\"}"
+```
+
+The request stays open until completion. Compare `noCache` and `cached` for totals, `saved` for relative savings, and `samples` for individual observations.
+
+## Scenarios and cancellation
+
+| Scenario | Prompt content |
+| --- | --- |
+| `standard` | 80 store policies, the default |
+| `short` | Five relevant policies |
+| `long` | Standard policies plus 400 warehouse records |
+| `conversation` | Fixed previous turns shared by both strategies |
+| `documents` | Five simulated retrieved excerpts without a live search service |
+
+To cancel, set `RUN_ID` in a second terminal to the UUID printed above and export the same `APP_TOKEN`.
+
+```sh
+curl -i http://localhost:3000/api/eval/cancel \
+  -H "Authorization: Bearer $APP_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"runId\":\"$RUN_ID\"}"
+```
+
+Cancellation returns HTTP 204 for a valid ID, including an already finished run. Cancelled runs return no partial report. Calls already dispatched may still be billed.
 
 ## Interpreting results
 
@@ -31,20 +90,6 @@ request, even misses. Inspect individual hits to verify actual reuse.
 P50 and P95 use nearest ranks and exclude the pauses. Hit rate is weighted
 by input tokens. All costs use fixed off-peak estimates. Peak rates are double.
 Caching discounts reused input tokens and does not reduce the token count.
-
-## Scenarios and cancellation
-
-POST /api/eval accepts an optional scenario and a fresh UUID as runId.
-Choose standard (80 policies), short (5 relevant policies), long (400 extra
-records), conversation (fixed previous turns), or documents (simulated
-retrieval of five excerpts). Both strategies use matching questions and
-history. Every scenario varies the suffix and tests unique vs shared prefixes.
-Conversation hits can include prior turns. Document retrieval is a fixture
-and does not measure a search service.
-
-The UI sends an authenticated POST /api/eval/cancel with the same runId when
-you cancel or leave the panel. API clients should supply a new runId per run.
-Already dispatched calls may be billed. A cancelled benchmark returns no report.
 
 ## Limits
 
@@ -66,4 +111,18 @@ Use the same DAILY_CALL_LIMIT in every worker. Separate hosts with independent
 files have independent limits. Use a centralized transactional database for
 multi-host deployment. Configure a provider spending cap separately.
 
-Run `npm test` and `npm run typecheck` for offline checks.
+## Troubleshooting
+
+| Status | What to check |
+| --- | --- |
+| 400 | Validate the JSON body, question length, scenario, UUID and round count. |
+| 401 | Check the bearer token against the backend `APP_TOKEN`. |
+| 429 | Check active runs, rolling rate limits and the remaining daily quota. |
+| 503 | Configure an app token of at least 32 characters and restart the server. |
+| 504 | The benchmark exceeded its deadline. Try a shorter run. |
+
+## Development
+
+Run `npm test` and `npm run typecheck` from `backend/`. These checks require no paid calls. The [test suite](test/cache.test.ts) covers usage validation, benchmark comparisons, quota persistence, cancellation and API error handling.
+
+See the [prompt fixtures](src/modules/llm/prompt.ts), [benchmark calculations](src/modules/eval/eval.service.ts), [quota store](src/modules/llm/budget.ts) and [pricing configuration](src/config/index.ts) for implementation details.
