@@ -20,17 +20,13 @@ Explore how much of a prompt DeepSeek reuses when the question changes. Ask a qu
 
 ## Demo and screenshots
 
-### Demo
-
-_Demo video coming soon._
-
-<!-- Replace the line above with the demo link. -->
-
 ### Screenshots
 
-_Playground and benchmark screenshots coming soon._
+<img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/06b47d4f-3160-4687-a032-06a2ca69a8bb" />
+<img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/33e976a9-32e3-484e-b02a-b631afa4e1aa" />
+<img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/93805257-41fb-4cc3-9146-ab07b2fcf864" />
+<img width="1315" height="816" alt="image" src="https://github.com/user-attachments/assets/e8c49823-beda-4c6b-897a-8b41ba70a7ab" />
 
-<!-- Add screenshots with descriptive alt text here. Hide credentials and private prompts. -->
 
 ## How caching works
 
