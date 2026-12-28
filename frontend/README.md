@@ -24,6 +24,10 @@ Keep `DEEPSEEK_API_KEY` on the backend. Live chat and benchmark requests incur p
 
 Ask “How fast do orders ship in region 3?” and then “What is the return window in region 10?” Both requests start with the same policy text. Compare **hit** and **miss** counts to see whether DeepSeek reused any input. Each question is sent independently, even though the page shows earlier exchanges.
 
+To compare one request with a fresh prefix, turn on **Bypass cache** in the Playground top bar and repeat your question. The **Unique prefix** badge shows the percentage of input tokens that missed the cache. Compare it with the previous response and check the estimated cost. A fresh prefix can increase the cost without guaranteeing zero hits.
+
+The switch turns off after a successful reply. If the request fails, it stays on for your retry.
+
 ### Benchmark
 
 1. Open [Benchmark](http://localhost:3001/benchmark) and select a [scenario](../backend/README.md#scenarios-and-cancellation).

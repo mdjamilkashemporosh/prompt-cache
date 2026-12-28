@@ -130,23 +130,48 @@ test("upstream error text stays private", async () => {
   assert.deepEqual(output, { error: "Request failed" });
 });
 
-test("API rejects unauthorized, oversized and excessive requests before dispatch", async () => {
-  // Exercise Express and the real JSON parser without opening a TCP listener.
-  function post(route: string, body: object, token = process.env.APP_TOKEN) {
-    const req = new IncomingMessage(new Socket());
-    const json = JSON.stringify(body);
-    req.method = "POST";
-    req.url = "/api/" + route;
-    req.headers = { authorization: "Bearer " + token, "content-type": "application/json",
-      "content-length": String(Buffer.byteLength(json)) };
-    const res = new ServerResponse(req);
-    return new Promise<number>(resolve => {
-      res.end = () => { resolve(res.statusCode); return res; };
-      app(req, res);
-      req.push(Buffer.from(json));
-      req.push(null);
-    });
+
+// Exercise Express and the real JSON parser without opening a TCP listener.
+function post(route: string, body: object, token = process.env.APP_TOKEN) {
+  const req = new IncomingMessage(new Socket());
+  const json = JSON.stringify(body);
+  req.method = "POST";
+  req.url = "/api/" + route;
+  req.headers = { authorization: "Bearer " + token, "content-type": "application/json",
+    "content-length": String(Buffer.byteLength(json)) };
+  const res = new ServerResponse(req);
+  return new Promise<number>(resolve => {
+    res.end = () => { resolve(res.statusCode); return res; };
+    app(req, res);
+    req.push(Buffer.from(json));
+    req.push(null);
+  });
+}
+
+test("chat bypass changes only the selected request prefix", async t => {
+  const systems: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    systems.push(JSON.parse(init.body).messages[0].content);
+    return Response.json({ id: "mock", model: "deepseek-flash",
+      choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 100, completion_tokens: 2, total_tokens: 102,
+        prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 100 } });
+  });
+  const question = "What is the policy?";
+  assert.equal(await post("chat", { question, bypassCache: "false" }), 400);
+  for (const bypassCache of [undefined, true, true, false]) {
+    assert.equal(await post("chat", { question, bypassCache }), 200);
   }
+  assert.equal(systems.length, 4);
+  assert.equal(systems[0], systems[3]);
+  assert.notEqual(systems[1], systems[2]);
+  for (const system of systems.slice(1, 3)) {
+    assert.match(system, /^ID [a-f0-9-]{36}\n/);
+    assert.ok(system.endsWith(systems[0]));
+  }
+});
+
+test("API rejects unauthorized, oversized and excessive requests before dispatch", async () => {
   assert.equal(await post("chat", {}, "wrong"), 401);
   assert.equal(await post("eval", {}, "wrong"), 401);
   assert.equal(await post("chat", { question: "a".repeat(2001) }), 400);

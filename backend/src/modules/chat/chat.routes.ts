@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { ask, cost } from "../llm/llm.service.js";
 import { SYSTEM_PROMPT } from "../llm/prompt.js";
@@ -10,6 +11,12 @@ chatRouter.post("/", async (req, res) => {
     res.status(400).json({ error: "Enter a question of 1–2000 characters" });
     return;
   }
-  const { text, usage } = await ask(SYSTEM_PROMPT, question);
+  const bypassCache = req.body.bypassCache;
+  if (bypassCache !== undefined && typeof bypassCache !== "boolean") {
+    res.status(400).json({ error: "bypassCache must be a boolean" });
+    return;
+  }
+  const system = bypassCache ? `ID ${randomUUID()}\n${SYSTEM_PROMPT}` : SYSTEM_PROMPT;
+  const { text, usage } = await ask(system, question);
   res.json({ answer: text, usage, costUsd: cost(usage) });
 });

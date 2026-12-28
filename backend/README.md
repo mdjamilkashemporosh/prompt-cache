@@ -44,6 +44,14 @@ curl http://localhost:3000/api/chat \
 
 The response contains `answer`, `usage.hit`, `usage.miss`, `usage.output` and `costUsd`. The API rejects missing or inconsistent usage data.
 
+By default, chat requests share a stable system prompt. To test a fresh prefix for one call, send this JSON body to the same endpoint.
+
+```json
+{"question":"How fast do orders ship in region 3?","bypassCache":true}
+```
+
+With `bypassCache` enabled, the server prepends a new UUID to the system prompt. This may increase input cost. Check `usage.hit` and `usage.miss` for actual reuse. Omit the field or send `false` for the shared prefix. Non-boolean values return HTTP 400.
+
 ### Start a benchmark
 
 This example makes up to **12 paid calls**. Set `rounds` to `4` for up to **48**. Save the printed ID if you want to cancel from another terminal.

@@ -30,7 +30,7 @@ Explore how much of a prompt DeepSeek reuses when the question changes. Ask a qu
 
 ## How caching works
 
-The playground sends a stable set of store policies at the beginning of each prompt. The question comes last.
+By default, the playground sends a stable set of store policies at the beginning of each prompt. The question comes last.
 
 ```text
 Request 1  [ Same store policies ] [ How fast do orders ship in region 3? ]
@@ -47,7 +47,7 @@ flowchart TD
     UI["Browser · Playground, Benchmark, Settings"] -->|POST| Next["Next.js · port 3001"]
     Next -->|API proxy| API["Express · port 3000"]
     API --> Guard["Token validation and rate limits"]
-    Guard --> Chat["Chat · stable system prompt"]
+    Guard --> Chat["Chat · shared or unique prefix"]
     Guard --> Eval["Benchmark · unique and shared prefixes"]
     Guard --> Cancel["Cancel benchmark"]
     Guard --> DB[("SQLite · limits and reservations")]
@@ -98,6 +98,8 @@ Open [localhost:3001](http://localhost:3001). Go to **Settings → App token**, 
 
 Ask about shipping in region 3, then ask about returns in region 10. Compare the hit and miss counts on the two responses.
 
+To test one message with a fresh prefix, turn on **Bypass cache** in the Playground top bar and repeat a question. Compare the **Unique prefix** result with the earlier response. The switch turns off after a successful reply. This test can cost more, and DeepSeek may still report some hits.
+
 ## Configuration
 
 | Variable | Location | Purpose |
@@ -138,6 +140,8 @@ Send `Authorization: Bearer <APP_TOKEN>` with each request and use JSON bodies.
 | POST | `/api/chat` | `{"question":"Which policy covers region 5?"}` |
 | POST | `/api/eval` | `{"rounds":1,"scenario":"standard"}` |
 | POST | `/api/eval/cancel` | `{"runId":"<same UUID supplied at start>"}` |
+
+For a single chat request with a unique prefix, add `"bypassCache": true` to the [chat request body](backend/README.md#chat).
 
 To cancel a benchmark from an API client, include a fresh `runId` UUID in the initial evaluation request. See [curl examples](backend/README.md).
 
