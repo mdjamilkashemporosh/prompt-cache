@@ -1,8 +1,9 @@
 "use client";
 
+import { setAppToken } from "../lib/api";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { BoltIcon, GaugeIcon, MessageIcon } from "./icons";
 
 const NAV_ITEMS = [
@@ -24,6 +25,8 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const settings = useRef<HTMLDialogElement>(null);
+  const openSettings = () => settings.current?.showModal();
 
   return (
     <div className="flex h-dvh overflow-hidden bg-zinc-100 dark:bg-zinc-950">
@@ -78,6 +81,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          <button type="button" onClick={openSettings} aria-haspopup="dialog"
+            className="flex items-center gap-3 rounded-lg px-2.5 py-3 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+            <svg aria-hidden="true" className="size-4 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M3 7h4m6 0h8M3 17h8m6 0h4" />
+              <circle cx="10" cy="7" r="3" /><circle cx="14" cy="17" r="3" />
+            </svg>
+            Settings
+          </button>
         </nav>
 
         <div className="mt-auto flex flex-col gap-3 border-t border-zinc-200 p-3 dark:border-zinc-800">
@@ -97,7 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </dl>
           <p className="flex items-start gap-1.5 px-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">
             <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-            Eval endpoint has no auth; protect it before deploying.
+            Paid requests use the server’s DeepSeek key.
           </p>
         </div>
       </aside>
@@ -108,7 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
               <BoltIcon className="h-4 w-4" />
             </span>
-            <span className="text-sm font-semibold tracking-tight">
+            <span className="hidden text-sm font-semibold tracking-tight min-[420px]:inline">
               Prompt Cache
             </span>
           </Link>
@@ -130,8 +141,33 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
+            <button type="button" onClick={openSettings} aria-haspopup="dialog"
+              className="rounded-md px-2 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800">
+              Settings
+            </button>
           </nav>
         </header>
+        <dialog ref={settings} aria-labelledby="settings-title"
+          className="m-auto w-[min(24rem,92vw)] rounded-xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40 dark:bg-zinc-900 dark:text-zinc-100">
+          <h2 id="settings-title" className="mb-5 text-lg font-semibold">Settings</h2>
+          <label className="block text-sm font-medium">
+            App token
+            <input type="password" autoComplete="off" placeholder="APP_TOKEN"
+              aria-describedby="token-help"
+              onChange={event => setAppToken(event.target.value)}
+              className="mt-2 block w-full rounded-lg border border-zinc-300 px-3 py-2 font-mono text-base focus:outline-emerald-600 dark:border-zinc-700" />
+          </label>
+          <p id="token-help" className="mt-2 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
+            Use APP_TOKEN from the backend. Changes apply immediately and clear on reload. Keep your DeepSeek API key on the server.
+          </p>
+          <button type="button" onClick={() => settings.current?.close()}
+            className="mt-5 ml-auto block rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800">
+            Done
+          </button>
+        </dialog>
+        <div className="border-b border-zinc-200 px-4 py-2 text-right text-xs dark:border-zinc-800">
+          <span>Off-peak cost estimates · Peak rates are 2×</span>
+        </div>
         {children}
       </div>
     </div>

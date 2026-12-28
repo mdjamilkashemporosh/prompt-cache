@@ -17,34 +17,57 @@ export interface EvalRow {
   "hit rate %": number;
   "output tokens": number;
   "cost USD": number;
+  "input USD": number;
+  "output USD": number;
+  "p50 ms": number;
+  "p95 ms": number;
   "avg ms": number;
 }
 
 export interface EvalResponse {
   noCache: EvalRow;
   cached: EvalRow;
+  cold: EvalRow;
+  warmup: EvalRow;
+  later: EvalRow;
+  samples: (Usage & {
+    strategy: "noCache" | "cached";
+    round: number;
+    question: number;
+    ms: number;
+  })[];
   saved: {
     fullPriceTokens: string;
     totalCost: string;
   };
 }
 
+let appToken = "";
+export function setAppToken(value: string) {
+  appToken = value.trim();
+}
+
 /** Calls a JSON endpoint on the backend through the Next.js rewrite proxy. */
-export async function postJson<T>(path: string, body?: unknown): Promise<T> {
+export async function postJson<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (!appToken) throw new Error("Enter the app token in Settings to continue.");
   let res: Response;
   try {
     res = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      signal,
+      keepalive: path === "/api/eval/cancel",
+      headers: { Authorization: `Bearer ${appToken}`, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
+    signal?.throwIfAborted();
     throw new Error(
       "Can't reach the API. Make sure the backend is running on port 3000.",
     );
   }
 
   const data: unknown = await res.json().catch(() => null);
+  signal?.throwIfAborted();
   if (!res.ok) {
     const message =
       typeof data === "object" && data !== null && "error" in data

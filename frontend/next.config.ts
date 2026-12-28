@@ -14,8 +14,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     agentFeedback: true,
-    // /api/eval runs 12 paid calls and takes ~40s; the default proxy timeout is 30s.
-    proxyTimeout: 120_000,
+    // /api/eval can run four 110s rounds; the default proxy timeout is 30s.
+    proxyTimeout: 460_000,
   },
   cacheComponents: true,
   partialPrefetching: true,

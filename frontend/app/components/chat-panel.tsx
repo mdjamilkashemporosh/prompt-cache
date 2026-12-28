@@ -271,9 +271,7 @@ export function ChatPanel() {
                     Ask the ShopEasy support agent
                   </p>
                   <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-                    Each request sends the same 80-line policy prompt first. The
-                    first call warms the cache; repeat requests reuse that
-                    prefix.
+                    Each request sends the same 80-line policy prompt first. Later requests may reuse the cached prefix.
                   </p>
                 </div>
               </div>
@@ -313,7 +311,7 @@ export function ChatPanel() {
                 id="question"
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
-                placeholder="Ask about shipping or returns…"
+                maxLength={2000} placeholder="Ask about shipping or returns…"
                 autoComplete="off"
                 enterKeyHint="send"
                 className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-emerald-400 dark:focus:ring-emerald-400/20"
@@ -474,7 +472,7 @@ export function ChatPanel() {
             <p className="mt-1">
               DeepSeek matches cached tokens from the start of the prompt. The
               policy prompt is identical on every request, so repeated traffic
-              hits cache once the prefix has been processed.
+              can reuse a stored prefix.
             </p>
           </section>
         </div>

@@ -1,8 +1,10 @@
 {
   "name": "prompt-cache",
   "private": true,
+  "engines": { "node": ">=22.13.0" },
   "type": "module",
   "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
     "start": "tsx --env-file=.env src/server.ts",
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch --env-file=.env src/server.ts"

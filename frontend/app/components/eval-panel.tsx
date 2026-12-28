@@ -45,6 +45,18 @@ const ROWS: RowConfig[] = [
     better: "lower",
   },
   {
+    key: "input USD", label: "Input cost", format: formatCost, better: "lower",
+  },
+  {
+    key: "output USD", label: "Output cost", format: formatCost, better: "lower",
+  },
+  {
+    key: "p50 ms", label: "Median latency", format: value => value + " ms", better: "lower",
+  },
+  {
+    key: "p95 ms", label: "P95 latency", format: value => value + " ms", better: "lower",
+  },
+  {
     key: "avg ms",
     label: "Avg latency",
     format: (value) => `${Math.round(value).toLocaleString("en-US")} ms`,
@@ -199,13 +211,25 @@ function ComparisonBar({
 
 export function EvalPanel() {
   const [loading, setLoading] = useState(false);
+  const [scenario, setScenario] = useState("standard");
+  const active = useRef<{ controller: AbortController; runId: string } | null>(null);
+  const [rounds, setRounds] = useState(1);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<EvalResponse | null>(null);
   const timerRef = useRef<number | null>(null);
 
+  function cancel() {
+    const run = active.current;
+    if (!run) return;
+    run.controller.abort();
+    void postJson("/api/eval/cancel", { runId: run.runId })
+      .catch(() => setError("Could not confirm cancellation. Check the server before retrying."));
+  }
+
   useEffect(() => {
     return () => {
+      cancel();
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
     };
   }, []);
@@ -213,6 +237,9 @@ export function EvalPanel() {
   async function runEval() {
     if (loading) return;
 
+    const controller = new AbortController();
+    const runId = crypto.randomUUID();
+    active.current = { controller, runId };
     setLoading(true);
     setError(null);
     setResult(null);
@@ -224,11 +251,14 @@ export function EvalPanel() {
     }, 250);
 
     try {
-      const data = await postJson<EvalResponse>("/api/eval");
+      const data = await postJson<EvalResponse>("/api/eval", { rounds, scenario, runId }, controller.signal);
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
+      setError(controller.signal.aborted
+        ? "Cancellation requested. Calls already sent may still be billed."
+        : err instanceof Error ? err.message : "Request failed");
     } finally {
+      active.current = null;
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
@@ -237,32 +267,52 @@ export function EvalPanel() {
     }
   }
 
-  const progress = Math.min(95, Math.round((elapsedSeconds / 40) * 100));
+  const progress = Math.min(95, Math.round((elapsedSeconds / (40 * rounds)) * 100));
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-4">
+      <label className="text-sm">
+        Scenario
+        <select className="ml-2 rounded border border-zinc-300 bg-white p-2 dark:bg-zinc-900"
+          disabled={loading} value={scenario} onChange={e => { setScenario(e.target.value); setResult(null); }}>
+          <option value="standard">Standard · 80 policies</option>
+          <option value="short">Short · 5 policies</option>
+          <option value="long">Long · 400 extra records</option>
+          <option value="conversation">Multi-turn · Fixed history</option>
+          <option value="documents">Documents · Simulated retrieval</option>
+        </select>
+      </label>
+      <label className="text-sm">
+        Benchmark size
+        <select className="ml-2 rounded border border-zinc-300 bg-white p-2 dark:bg-zinc-900"
+          disabled={loading} value={rounds} onChange={e => { setRounds(Number(e.target.value)); setResult(null); }}>
+          <option value={1}>Quick · 12 paid calls</option>
+          <option value={4}>Extended · 48 paid calls</option>
+        </select>
+      </label>
+      </div>
       <div className="flex flex-col gap-3 rounded-xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/70 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="inline-flex items-center gap-1.5">
             <ClockIcon className="h-3.5 w-3.5" />
-            About 40 seconds
+            About {40 * rounds} seconds
           </span>
           <span className="inline-flex items-center gap-1.5">
             <CoinsIcon className="h-3.5 w-3.5" />
-            12 paid API calls
+            {12 * rounds} paid API calls
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <GaugeIcon className="h-3.5 w-3.5" />2 runs × 6 questions
+            <GaugeIcon className="h-3.5 w-3.5" />{rounds * 2} runs × 6 questions
           </span>
         </div>
         <div className="flex items-center gap-3">
           <p className="hidden text-[11px] text-zinc-400 dark:text-zinc-500 md:block">
-            Uses your DeepSeek API key
+            Paid benchmark
           </p>
           <button
             type="button"
-            onClick={() => void runEval()}
-            disabled={loading}
+            onClick={loading ? cancel : () => void runEval()}
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:outline-emerald-400"
           >
             {loading ? (
@@ -273,7 +323,7 @@ export function EvalPanel() {
             ) : (
               <PlayIcon className="h-3 w-3" />
             )}
-            {loading ? "Running…" : result ? "Run again" : "Run benchmark"}
+            {loading ? "Cancel benchmark" : result ? "Run again" : "Run benchmark"}
           </button>
         </div>
       </div>
@@ -291,13 +341,13 @@ export function EvalPanel() {
             />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                Benchmarking cache on vs. off…{" "}
+                Comparing prefix strategies…{" "}
                 <span className="font-mono text-zinc-500 dark:text-zinc-400">
                   {elapsedSeconds}s
                 </span>
               </p>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Running 6 questions twice. Usually finishes in about 40 seconds.
+                Comparing unique and shared prefixes. Progress is estimated.
               </p>
             </div>
             <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
@@ -339,7 +389,7 @@ export function EvalPanel() {
             </div>
             <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
               A new ID is placed at the start of the system prompt before every
-              question, so no cached prefix can be reused.
+              question, to discourage prefix reuse.
             </p>
           </div>
           <div className="rounded-xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/70">
@@ -348,12 +398,12 @@ export function EvalPanel() {
                 B
               </span>
               <h2 className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                Run B · Cache warm
+                Run B · Shared prefix
               </h2>
             </div>
             <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-              One ID is generated for the whole run and kept identical on every
-              question, so all six calls share the same cached prefix.
+              One ID is generated for the round and kept identical on every
+              question, so all six calls share the same prefix. Cache hits are not guaranteed.
             </p>
           </div>
         </div>
@@ -361,6 +411,32 @@ export function EvalPanel() {
 
       {result && (
         <div className="animate-fade-up flex flex-col gap-4">
+          <section className="rounded-xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+            <h2 className="font-semibold">Shared prefix · Token hit rate</h2>
+            <div className="my-3 grid gap-2 sm:grid-cols-3">
+              {([["Cold start · Q1", result.cold], ["Warm-up · Q2", result.warmup],
+                ["Later · Q3–6", result.later]] as const).map(([label, row]) => (
+                <div className="rounded-lg bg-zinc-100 p-3 dark:bg-zinc-800" key={label}>
+                  {label}
+                  <strong className="block text-lg">{row["hit rate %"]}%</strong>
+                  {row["avg ms"]} ms average
+                </div>
+              ))}
+            </div>
+            <p className="text-xs">Stages reflect request order in each round. All misses count. P95 is sensitive to small samples.</p>
+            <details className="mt-3 overflow-x-auto">
+              <summary className="cursor-pointer">Inspect {result.samples.length} requests</summary>
+              <table className="mt-2 w-full text-right text-xs tabular-nums">
+                <thead><tr>{["Round", "Prefix", "Question", "Hit", "Miss", "Output", "ms"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
+                <tbody>{result.samples.map(r => (
+                  <tr className="border-t border-zinc-200 dark:border-zinc-700" key={[r.round,r.strategy,r.question].join("-")}>
+                    <td className="p-2">{r.round}</td><td>{r.strategy === "cached" ? "Shared" : "Unique"}</td>
+                    <td>{r.question}</td><td>{r.hit}</td><td>{r.miss}</td><td>{r.output}</td><td>{r.ms}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </details>
+          </section>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               label="Full-price tokens saved"
@@ -371,7 +447,7 @@ export function EvalPanel() {
             <KpiCard
               label="Total cost saved"
               value={result.saved.totalCost}
-              hint="Lower total spend on the cached run"
+              hint="Includes input and output tokens"
               tone="emerald"
             />
             <KpiCard

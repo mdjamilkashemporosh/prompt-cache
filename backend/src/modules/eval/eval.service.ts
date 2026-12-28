@@ -1,53 +1,73 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ask, cost, type Usage } from "../llm/llm.service.js";
-import { SYSTEM_PROMPT, QUESTIONS } from "../llm/prompt.js";
+import { scenarioInput, QUESTIONS, type Scenario } from "../llm/prompt.js";
 
-/** Runs every question and totals the usage. Same code for both strategies. */
-async function run(buildSystem: () => string) {
-  const total: Usage = { hit: 0, miss: 0, output: 0 };
-  let ms = 0;
-
-  for (const q of QUESTIONS) {
-    const start = performance.now();
-    const { usage } = await ask(buildSystem(), q);
-    ms += performance.now() - start;
-
-    total.hit += usage.hit;
-    total.miss += usage.miss;
-    total.output += usage.output;
-    await sleep(3000); // the cache needs a few seconds to be written
-  }
-  return { ...total, avgMs: ms / QUESTIONS.length };
+type Strategy = "noCache" | "cached";
+interface Sample extends Usage {
+  strategy: Strategy;
+  round: number;
+  question: number;
+  ms: number;
 }
 
-const row = (r: Awaited<ReturnType<typeof run>>) => ({
-  "input tokens": r.hit + r.miss,
-  "cache hit": r.hit,
-  "cache miss": r.miss,
-  "hit rate %": +((r.hit / (r.hit + r.miss)) * 100).toFixed(1),
-  "output tokens": r.output,
-  "cost USD": +cost(r).toFixed(6),
-  "avg ms": Math.round(r.avgMs),
-});
+function summarize(samples: Sample[]) {
+  const total = samples.reduce((sum, s) => ({
+    hit: sum.hit + s.hit, miss: sum.miss + s.miss, output: sum.output + s.output,
+  }), { hit: 0, miss: 0, output: 0 });
+  const times = samples.map(s => s.ms).sort((a, b) => a - b);
+  const percentile = (p: number) => times[Math.ceil(times.length * p) - 1];
+  const input = total.hit + total.miss;
+  return {
+    "input tokens": input,
+    "cache hit": total.hit,
+    "cache miss": total.miss,
+    "hit rate %": +(100 * total.hit / input).toFixed(1),
+    "output tokens": total.output,
+    "input USD": cost({ ...total, output: 0 }),
+    "output USD": cost({ hit: 0, miss: 0, output: total.output }),
+    "cost USD": cost(total),
+    "avg ms": Math.round(times.reduce((a, b) => a + b, 0) / times.length),
+    "p50 ms": percentile(.5),
+    "p95 ms": percentile(.95),
+  };
+}
 
 const saved = (before: number, after: number) =>
-  `${((1 - after / before) * 100).toFixed(1)}%`;
+  before ? `${((1 - after / before) * 100).toFixed(1)}%` : "N/A";
 
-export async function compareCaching() {
-  const runId = randomUUID(); // makes each eval start with a cold cache
-
-  // Baseline: a new ID at the START of every prompt breaks the cache.
-  const noCache = await run(() => `ID ${randomUUID()}\n${SYSTEM_PROMPT}`);
-  // Cached: identical prefix on every call.
-  const cached = await run(() => `ID ${runId}\n${SYSTEM_PROMPT}`);
-
+export async function compareCaching(rounds: 1 | 4, signal: AbortSignal, invoke = ask, delay = 3000,
+  scenario: Scenario = "standard", runId?: string) {
+  const samples: Sample[] = [];
+  for (let round = 1; round <= rounds; round++) {
+    const sharedId = randomUUID();
+    const order: Strategy[] = ["noCache", "cached"];
+    if (round % 2 === 0) order.reverse();
+    for (const strategy of order) {
+      for (const [index, question] of QUESTIONS.entries()) {
+        if (samples.length) await sleep(delay, undefined, { signal });
+        signal.throwIfAborted();
+        const id = strategy === "cached" ? sharedId : randomUUID();
+        const { system, history } = scenarioInput(scenario, index);
+        const start = performance.now();
+        const { usage } = await invoke(`ID ${id}\n${system}`, question, signal, runId, history);
+        samples.push({ strategy, round, question: index + 1, ...usage,
+          ms: Math.round(performance.now() - start) });
+      }
+    }
+  }
+  const noCache = summarize(samples.filter(s => s.strategy === "noCache"));
+  const shared = samples.filter(s => s.strategy === "cached");
+  const cached = summarize(shared);
+  // Keep zero-hit requests in the later group to avoid selection bias.
   return {
-    noCache: row(noCache),
-    cached: row(cached),
+    scenario, samples, noCache, cached,
+    cold: summarize(shared.filter(s => s.question === 1)),
+    warmup: summarize(shared.filter(s => s.question === 2)),
+    later: summarize(shared.filter(s => s.question > 2)),
     saved: {
-      fullPriceTokens: saved(noCache.miss, cached.miss),
-      totalCost: saved(cost(noCache), cost(cached)),
+      fullPriceTokens: saved(noCache["cache miss"], cached["cache miss"]),
+      totalCost: saved(noCache["cost USD"], cached["cost USD"]),
     },
   };
 }

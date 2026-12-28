@@ -6,8 +6,8 @@ export const chatRouter = Router();
 
 chatRouter.post("/", async (req, res) => {
   const question: unknown = req.body?.question;
-  if (typeof question !== "string" || !question.trim()) {
-    res.status(400).json({ error: "question (string) is required" });
+  if (typeof question !== "string" || !question.trim() || question.length > 2000) {
+    res.status(400).json({ error: "Enter a question of 1–2000 characters" });
     return;
   }
   const { text, usage } = await ask(SYSTEM_PROMPT, question);

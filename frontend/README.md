@@ -2,7 +2,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-Start the backend first in a separate terminal:
+Follow the [backend setup](../backend/README.md) first. Enter APP_TOKEN under **Settings → App token** after opening the playground. Keep the DeepSeek key on the server.
 
 ```bash
 cd ../backend && npm install && npm run dev
